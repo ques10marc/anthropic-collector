@@ -1,0 +1,43 @@
+name: Collect pages
+
+on:
+  schedule:
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Collect pages
+        id: collect
+        continue-on-error: true
+        run: python3 collect.py
+
+      - name: Commit and push changed pages
+        run: |
+          mkdir -p pages
+          git add pages
+          if git diff --cached --quiet; then
+            echo "No changes in pages/"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Collect pages $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push
+
+      - name: Fail the job if any source failed
+        if: steps.collect.outcome == 'failure'
+        run: |
+          echo "One or more sources failed; see the Collect pages step."
+          exit 1
