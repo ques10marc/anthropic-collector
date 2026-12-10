@@ -2,7 +2,8 @@ name: Collect pages
 
 on:
   schedule:
-    - cron: "23 11 * * *"
+    - cron: "47 7,19 * * *"
+      timezone: "America/Chicago"
   workflow_dispatch:
 
 permissions:

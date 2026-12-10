@@ -14,11 +14,14 @@ class WorkflowTests(unittest.TestCase):
     def setUpClass(cls):
         cls.text = WORKFLOW.read_text(encoding="utf-8")
 
-    def test_workflow_dispatch_and_daily_schedule_are_present(self):
+    def test_workflow_dispatch_and_twice_daily_central_schedule_are_present(self):
         self.assertRegex(self.text, r"(?m)^  workflow_dispatch:")
-        match = re.search(r'(?m)^\s*- cron:\s*"(\S+) (\S+) \* \* \*"', self.text)
-        self.assertIsNotNone(match, "expected a once-a-day cron entry")
-        self.assertNotEqual(match.group(1), "0", "minute should not be 0")
+        crons = re.findall(r'(?m)^\s*- cron:\s*"([^"]*)"', self.text)
+        self.assertEqual(crons, ["47 7,19 * * *"])
+        self.assertRegex(
+            self.text,
+            r'(?m)^    - cron: "47 7,19 \* \* \*"\n      timezone: "America/Chicago"$',
+        )
 
     def test_permissions_grant_contents_write_and_nothing_else(self):
         self.assertEqual(len(re.findall(r"(?m)^\s*permissions:", self.text)), 1)

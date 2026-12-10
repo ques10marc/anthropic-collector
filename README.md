@@ -1,8 +1,8 @@
 # AnthropiCollector
 
 A small "git scraping" repository. A scheduled GitHub Action fetches a short
-list of public Anthropic pages once a day and commits them, so the git history
-records every change to those pages.
+list of public Anthropic pages twice a day, at 7:47 AM and 7:47 PM US Central
+time, and commits them, so the git history records every change to those pages.
 
 **Unofficial.** This project is not affiliated with, endorsed by, or sponsored
 by Anthropic. The content of the collected pages belongs to its owners; this
@@ -13,9 +13,10 @@ repository only keeps copies so that changes can be tracked.
 - `sources.tsv` lists what to collect.
 - `collect.py` (Python standard library only) fetches each source and writes it
   under `pages/`, byte for byte.
-- `.github/workflows/collect.yml` runs the tests and then `collect.py` every day
-  (and on demand), and commits `pages/` only if something changed. If one source
-  fails, the other pages are still committed and the run is marked failed.
+- `.github/workflows/collect.yml` runs the tests and then `collect.py` twice a
+  day, at 7:47 AM and 7:47 PM US Central time (and on demand), and commits
+  `pages/` only if something changed. If one source fails, the other pages are
+  still committed and the run is marked failed.
 
 ## sources.tsv
 
