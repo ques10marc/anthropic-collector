@@ -6,6 +6,9 @@ and message of every commit in `git log`. It fails on:
   * patterns from .git/info/identity-patterns (one case-insensitive literal
     per line; that file is never tracked), and
   * built-in secret patterns.
+Files under pages/ are collected third-party text, so they are checked with the
+built-in patterns only; identity patterns still apply to every other file and
+to all commit metadata.
 It prints where a hit is (file and line, or commit and field), never the match.
 If the patterns file is missing (always so on the CI runner) only the built-in
 patterns run, and that is not a failure.
@@ -93,8 +96,9 @@ def scan_files(repo, identity):
         if b"\0" in data:
             continue
         count += 1
+        file_identity = [] if name.startswith("pages/") else identity
         for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), start=1):
-            for label in check_line(line, identity):
+            for label in check_line(line, file_identity):
                 findings.append("%s:%d: %s" % (name, number, label))
     return count, findings
 

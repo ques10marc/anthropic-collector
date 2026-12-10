@@ -42,7 +42,9 @@ python3 scripts/scan.py               # check tracked files and commits for leak
 ```
 
 `scripts/scan.py` also reads optional local patterns from
-`.git/info/identity-patterns` (one per line, never tracked).
+`.git/info/identity-patterns` (one per line, never tracked). Those identity
+patterns skip `pages/` (collected third-party text); the built-in secret
+patterns still check every file.
 
 ## Follow the changes
 

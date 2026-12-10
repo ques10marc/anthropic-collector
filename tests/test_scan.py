@@ -147,6 +147,34 @@ class ScanTests(unittest.TestCase):
         self.commit("Second, clean")
         self.assertEqual(self.scan().returncode, 1)
 
+    def test_identity_pattern_in_a_collected_page_does_not_fail(self):
+        self.set_patterns(PLANTED)
+        self.write("pages/site/page.html", "ok\nsee %s here\n" % PLANTED)
+        self.commit()
+        result = self.scan()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_builtin_token_in_a_collected_page_still_fails(self):
+        self.set_patterns(PLANTED)
+        self.write("pages/site/page.html", "ok\ntoken = %s\n" % FAKE_TOKEN)
+        self.commit()
+        result = self.scan()
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("pages/site/page.html:2", output)
+        self.assertNotIn(FAKE_TOKEN, output)
+
+    def test_identity_pattern_in_paths_that_only_contain_pages_still_fails(self):
+        self.set_patterns(PLANTED)
+        self.write("notes/pages.md", "see %s here\n" % PLANTED)
+        self.write("other/pages/x.md", "see %s here\n" % PLANTED)
+        self.commit()
+        result = self.scan()
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, output)
+        self.assertIn("notes/pages.md:1", output)
+        self.assertIn("other/pages/x.md:1", output)
+
 
 if __name__ == "__main__":
     unittest.main()
