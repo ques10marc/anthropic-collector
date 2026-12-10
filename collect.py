@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Fetch the pages listed in a sources file and write them to disk.
 
-Each source is one tab-separated line: path, URL, marker (the first line is a
-header). A page is written only if the response is HTTP 200, the body is
-non-empty and under 10 MB, and the marker occurs in the decoded text. A failed
-source leaves any existing file untouched and does not stop the others.
+Each source is one tab-separated line: path, URL, compare, marker (the first
+line is a header). A page is written only if the response is HTTP 200, the body
+is non-empty and under 10 MB, and the marker occurs in the decoded text. A
+failed source leaves any existing file untouched and does not stop the others.
+
+The compare column decides when a new fetch replaces an existing file. With
+"exact" it always does. With "nextjs" it does not when the two copies are equal
+after ignoring the per-request CSP nonce and where the page data is split into
+script chunks; the file on disk is always the exact bytes the server sent.
 """
 import argparse
 import os
+import re
 import sys
 import tempfile
 import time
@@ -25,12 +31,18 @@ MAX_BYTES = 10 * 1024 * 1024
 CHUNK = 64 * 1024
 
 
+COMPARE_MODES = ("exact", "nextjs")
+
+
 class SourceError(Exception):
     """A single source failed; the message says why."""
 
 
 def parse_sources(sources_file):
-    """Return (line_number, path, url, marker) tuples, skipping header and blanks."""
+    """Return (line_number, path, url, compare, marker) tuples, skipping header and blanks.
+
+    A bad line becomes (line_number, None, None, None, error message).
+    """
     rows = []
     with open(sources_file, encoding="utf-8", newline="") as handle:
         for number, line in enumerate(handle, start=1):
@@ -39,11 +51,16 @@ def parse_sources(sources_file):
             line = line.rstrip("\r\n")
             if not line.strip():
                 continue
-            fields = line.split("\t", 2)
-            if len(fields) != 3 or not all(fields):
-                rows.append((number, None, None, "line %d: expected path, URL, marker separated by tabs" % number))
+            fields = line.split("\t", 3)
+            if len(fields) != 4 or not all(fields):
+                message = "line %d: expected path, URL, compare, marker separated by tabs" % number
+                rows.append((number, None, None, None, message))
                 continue
-            rows.append((number, fields[0], fields[1], fields[2]))
+            if fields[2] not in COMPARE_MODES:
+                message = "line %d: compare must be exact or nextjs, got %r" % (number, fields[2])
+                rows.append((number, None, None, None, message))
+                continue
+            rows.append((number, fields[0], fields[1], fields[2], fields[3]))
     return rows
 
 
@@ -100,6 +117,31 @@ def check_body(body, charset, marker):
         raise SourceError("marker not found (possible block or challenge page)")
 
 
+# The seam between two page-data chunks: Next.js splits its data over many
+# <script nonce="...">self.__next_f.push([1,"..."])</script> tags, and the split
+# points move from fetch to fetch.
+NEXTJS_CHUNK_BOUNDARY = re.compile(
+    rb'"\]\)</script><script(?: nonce="[^"]*")?>self\.__next_f\.push\(\[1,"'
+)
+NEXTJS_NONCE = re.compile(rb'nonce="([^"]+)"')
+
+
+def comparison_key(body, compare):
+    """Return bytes that are equal for two fetches of the same content.
+
+    "exact" returns the body itself. "nextjs" joins the page-data chunks and
+    replaces the per-request CSP nonce (found in the script attributes and
+    again inside the page data) with a fixed word.
+    """
+    if compare != "nextjs":
+        return body
+    body = NEXTJS_CHUNK_BOUNDARY.sub(b"", body)
+    match = NEXTJS_NONCE.search(body)
+    if match:
+        body = body.replace(match.group(1), b"NONCE")
+    return body
+
+
 def write_atomic(dest, body):
     dest.parent.mkdir(parents=True, exist_ok=True)
     handle, temp_name = tempfile.mkstemp(prefix="." + dest.name + ".", suffix=".tmp", dir=str(dest.parent))
@@ -133,7 +175,7 @@ def main(argv=None):
 
     show_progress = sys.stderr.isatty()
     failed = 0
-    for index, (number, rel_path, url, marker) in enumerate(rows, start=1):
+    for index, (number, rel_path, url, compare, marker) in enumerate(rows, start=1):
         label = rel_path or "line %d" % number
         if show_progress:
             print("%d of %d: %s" % (index, len(rows), label), file=sys.stderr)
@@ -143,6 +185,12 @@ def main(argv=None):
             dest = destination(args.out, rel_path)
             body, charset = fetch(url)
             check_body(body, charset, marker)
+            if (
+                compare == "nextjs"
+                and dest.is_file()
+                and comparison_key(dest.read_bytes(), compare) == comparison_key(body, compare)
+            ):
+                continue
             write_atomic(dest, body)
         except (SourceError, OSError) as error:
             failed += 1

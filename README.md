@@ -26,6 +26,7 @@ A tab-separated file with a header line and one line per page:
 |---|---|
 | `path` | Where to save the page, relative to the output folder (no absolute paths, no `..`). |
 | `url` | The page to fetch (`http` or `https`). |
+| `compare` | When a new fetch replaces the stored file: `exact` always replaces it; `nextjs` leaves it alone if the two copies match once the per-request CSP nonce and the places where Next.js splits its page data into script chunks are ignored. Stored files are always the exact bytes the server sent, byte for byte. |
 | `marker` | Text that must appear in the page. A response without it, such as a bot-challenge page, is rejected and any existing file is left untouched. |
 
 A page is written only for an HTTP 200 response with a non-empty body under
