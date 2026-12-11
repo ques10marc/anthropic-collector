@@ -1,4 +1,4 @@
-path	url	compare	marker
-pages/code.claude.com/docs/en/changelog.md	https://code.claude.com/docs/en/changelog.md	exact	Release notes for Claude Code, including new features, improvements, and bug fixes by version.
-pages/claude.com/changelog.html	https://claude.com/changelog	nextjs	New features and improvements across Claude.
-pages/www.anthropic.com/legal/aup.html	https://www.anthropic.com/legal/aup	exact	Our Usage Policy is divided into three categories:
+path	url	compare	companion	marker
+pages/code.claude.com/docs/en/changelog.md	https://code.claude.com/docs/en/changelog.md	exact	-	Release notes for Claude Code, including new features, improvements, and bug fixes by version.
+pages/claude.com/changelog.html	https://claude.com/changelog	nextjs	posts	New features and improvements across Claude.
+pages/www.anthropic.com/legal/aup.html	https://www.anthropic.com/legal/aup	exact	-	Our Usage Policy is divided into three categories:

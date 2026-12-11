@@ -1,15 +1,23 @@
 #!/usr/bin/env python3
 """Fetch the pages listed in a sources file and write them to disk.
 
-Each source is one tab-separated line: path, URL, compare, marker (the first
-line is a header). A page is written only if the response is HTTP 200, the body
-is non-empty and under 10 MB, and the marker occurs in the decoded text. A
-failed source leaves any existing file untouched and does not stop the others.
+Each source is one tab-separated line: path, URL, compare, companion, marker
+(the first line is a header). A page is written only if the response is HTTP
+200, the body is non-empty and under 10 MB, and the marker occurs in the decoded
+text. A failed source leaves any existing file untouched and does not stop the
+others.
 
 The compare column decides when a new fetch replaces an existing file. With
 "exact" it always does. With "nextjs" it does not when the two copies are equal
 after ignoring the per-request CSP nonce and where the page data is split into
 script chunks; the file on disk is always the exact bytes the server sent.
+
+The companion column is "-" for none, or "posts" to also write a readable
+Markdown list of the changelog posts held in the stored page's data. It goes
+next to the page, with the suffix replaced by ".posts.md", and is built from
+the stored file (never fetched), so it is rewritten only when its text changes.
+If it cannot be built, "FAILED companion ..." is reported, the old companion and
+the page are kept, and the exit status is 1.
 """
 import argparse
 import json
@@ -33,6 +41,7 @@ CHUNK = 64 * 1024
 
 
 COMPARE_MODES = ("exact", "nextjs")
+COMPANION_KINDS = ("-", "posts")
 
 
 class SourceError(Exception):
@@ -40,9 +49,9 @@ class SourceError(Exception):
 
 
 def parse_sources(sources_file):
-    """Return (line_number, path, url, compare, marker) tuples, skipping header and blanks.
+    """Return (line_number, path, url, compare, companion, marker) tuples, skipping header and blanks.
 
-    A bad line becomes (line_number, None, None, None, error message).
+    A bad line becomes (line_number, None, None, None, None, error message).
     """
     rows = []
     with open(sources_file, encoding="utf-8", newline="") as handle:
@@ -52,16 +61,20 @@ def parse_sources(sources_file):
             line = line.rstrip("\r\n")
             if not line.strip():
                 continue
-            fields = line.split("\t", 3)
-            if len(fields) != 4 or not all(fields):
-                message = "line %d: expected path, URL, compare, marker separated by tabs" % number
-                rows.append((number, None, None, None, message))
+            fields = line.split("\t", 4)
+            if len(fields) != 5 or not all(fields):
+                message = "line %d: expected path, URL, compare, companion, marker separated by tabs" % number
+                rows.append((number, None, None, None, None, message))
                 continue
             if fields[2] not in COMPARE_MODES:
                 message = "line %d: compare must be exact or nextjs, got %r" % (number, fields[2])
-                rows.append((number, None, None, None, message))
+                rows.append((number, None, None, None, None, message))
                 continue
-            rows.append((number, fields[0], fields[1], fields[2], fields[3]))
+            if fields[3] not in COMPANION_KINDS:
+                message = "line %d: companion must be - or posts, got %r" % (number, fields[3])
+                rows.append((number, None, None, None, None, message))
+                continue
+            rows.append((number, fields[0], fields[1], fields[2], fields[3], fields[4]))
     return rows
 
 
@@ -295,6 +308,23 @@ def write_atomic(dest, body):
             os.unlink(temp_name)
 
 
+def write_companion(out_dir, rel_path, dest):
+    """Rebuild the readable companion of a stored page; return 1 after reporting a failure, else 0.
+
+    The old companion file is left alone on failure, and is rewritten only if its bytes change.
+    """
+    companion_rel = str(PurePosixPath(rel_path).with_suffix(".posts.md"))
+    try:
+        data = render_posts(changelog_posts(dest.read_bytes()), rel_path).encode("utf-8")
+        target = destination(out_dir, companion_rel)
+        if not target.is_file() or target.read_bytes() != data:
+            write_atomic(target, data)
+    except (CompanionError, ValueError, OSError) as error:
+        print("FAILED companion %s: %s" % (companion_rel, error), file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -313,7 +343,7 @@ def main(argv=None):
 
     show_progress = sys.stderr.isatty()
     failed = 0
-    for index, (number, rel_path, url, compare, marker) in enumerate(rows, start=1):
+    for index, (number, rel_path, url, compare, companion, marker) in enumerate(rows, start=1):
         label = rel_path or "line %d" % number
         if show_progress:
             print("%d of %d: %s" % (index, len(rows), label), file=sys.stderr)
@@ -323,16 +353,19 @@ def main(argv=None):
             dest = destination(args.out, rel_path)
             body, charset = fetch(url)
             check_body(body, charset, marker)
-            if (
+            unchanged = (
                 compare == "nextjs"
                 and dest.is_file()
                 and comparison_key(dest.read_bytes(), compare) == comparison_key(body, compare)
-            ):
-                continue
-            write_atomic(dest, body)
+            )
+            if not unchanged:
+                write_atomic(dest, body)
         except (SourceError, OSError) as error:
             failed += 1
             print("FAILED %s (%s): %s" % (label, url, error), file=sys.stderr)
+            continue
+        if companion == "posts":
+            failed += write_companion(args.out, rel_path, dest)
     return 1 if failed else 0
 
 

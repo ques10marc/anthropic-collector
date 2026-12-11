@@ -110,7 +110,29 @@ def next_posts_body(nonce, literals):
     )
     return (head + "<body>" + chunks + "</body></html>\n").encode("utf-8")
 
+def _posts_page(nonce, posts, cut_words):
+    flight = posts_flight(posts)
+    cuts = [flight.index(word) + 3 for word in cut_words]
+    return next_posts_body(nonce, push_literals(flight, cuts))
+
+
+def _renamed_alpha():
+    posts = two_posts()
+    posts[1]["title"] = "Alpha renamed"
+    return posts
+
+
+# The same two posts with a new nonce and different chunk splits, then one title changed.
+POSTS_A = _posts_page("AbC12345", two_posts(), ("Say", "Beta is"))
+POSTS_B = _posts_page("zY98xW76", two_posts(), ("changelog-beta", "claude-code", "Alpha"))
+POSTS_C = _posts_page("Q1w2E3r4", _renamed_alpha(), ("Say", "Beta is"))
+POSTS_NONE = next_posts_body("N0Posts1", push_literals('0:{"other":[1,2,3]}\n'))
+
 ROUTES = {
+    "/posts-a": (200, POSTS_A),
+    "/posts-b": (200, POSTS_B),
+    "/posts-c": (200, POSTS_C),
+    "/posts-none": (200, POSTS_NONE),
     "/next-a": (200, NEXT_A),
     "/next-b": (200, NEXT_B),
     "/next-c": (200, NEXT_C),
@@ -165,12 +187,13 @@ class CollectTests(unittest.TestCase):
         self.out.mkdir()
 
     def run_collect(self, rows):
-        """Rows are (path, route, marker) or (path, route, marker, compare)."""
-        lines = ["path\turl\tcompare\tmarker"]
+        """Rows are (path, route, marker), optionally followed by compare and then companion."""
+        lines = ["path\turl\tcompare\tcompanion\tmarker"]
         for row in rows:
             path, route, marker = row[:3]
             compare = row[3] if len(row) > 3 else "exact"
-            lines.append("%s\thttp://127.0.0.1:%d%s\t%s\t%s" % (path, self.port, route, compare, marker))
+            companion = row[4] if len(row) > 4 else "-"
+            lines.append("%s\thttp://127.0.0.1:%d%s\t%s\t%s\t%s" % (path, self.port, route, compare, companion, marker))
         return self.run_sources("\n".join(lines) + "\n")
 
     def run_sources(self, text):
@@ -246,9 +269,9 @@ class CollectTests(unittest.TestCase):
     def test_line_with_three_fields_is_an_error_and_others_still_collected(self):
         base = "http://127.0.0.1:%d" % self.port
         result = self.run_sources(
-            "path\turl\tcompare\tmarker\n"
+            "path\turl\tcompare\tcompanion\tmarker\n"
             "pages/a/three.html\t%s/good\tMARKER-OK\n"
-            "pages/b/good.html\t%s/good\texact\tMARKER-OK\n" % (base, base)
+            "pages/b/good.html\t%s/good\texact\t-\tMARKER-OK\n" % (base, base)
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("line 2", result.stderr)
@@ -258,9 +281,9 @@ class CollectTests(unittest.TestCase):
     def test_unknown_compare_value_is_an_error_and_others_still_collected(self):
         base = "http://127.0.0.1:%d" % self.port
         result = self.run_sources(
-            "path\turl\tcompare\tmarker\n"
-            "pages/a/fuzzy.html\t%s/good\tfuzzy\tMARKER-OK\n"
-            "pages/b/good.html\t%s/good\texact\tMARKER-OK\n" % (base, base)
+            "path\turl\tcompare\tcompanion\tmarker\n"
+            "pages/a/fuzzy.html\t%s/good\tfuzzy\t-\tMARKER-OK\n"
+            "pages/b/good.html\t%s/good\texact\t-\tMARKER-OK\n" % (base, base)
         )
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("line 2", result.stderr)
@@ -291,16 +314,105 @@ class CollectTests(unittest.TestCase):
         rows = collect.parse_sources(REPO / "sources.tsv")
         self.assertEqual(len(rows), 3)
         compare_by_path = {}
+        companion_by_path = {}
         for row in rows:
-            self.assertEqual(len(row), 5, "expected (line, path, url, compare, marker): %r" % (row,))
-            number, path, url, compare, marker = row
+            self.assertEqual(len(row), 6, "expected (line, path, url, compare, companion, marker): %r" % (row,))
+            number, path, url, compare, companion, marker = row
             self.assertIsNotNone(path, marker)
             compare_by_path[path] = compare
+            companion_by_path[path] = companion
         self.assertEqual(compare_by_path, {
             "pages/code.claude.com/docs/en/changelog.md": "exact",
             "pages/claude.com/changelog.html": "nextjs",
             "pages/www.anthropic.com/legal/aup.html": "exact",
         })
+        self.assertEqual(companion_by_path, {
+            "pages/code.claude.com/docs/en/changelog.md": "-",
+            "pages/claude.com/changelog.html": "posts",
+            "pages/www.anthropic.com/legal/aup.html": "-",
+        })
+
+    def collect_posts(self, route):
+        return self.run_collect([("pages/site/changelog.html", route, "MARKER-OK", "nextjs", "posts")])
+
+    def test_companion_created_on_first_collect(self):
+        result = self.collect_posts("/posts-a")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual((self.out / "pages/site/changelog.html").read_bytes(), POSTS_A)
+        companion = self.out / "pages/site/changelog.posts.md"
+        self.assertEqual(companion.read_bytes(), TWO_POSTS_RENDERED.encode("utf-8"))
+        self.assertEqual(
+            tree(self.out),
+            {"pages", "pages/site", "pages/site/changelog.html", "pages/site/changelog.posts.md"},
+        )
+
+    def test_companion_not_rewritten_when_only_nonce_and_splits_change(self):
+        self.assertNotEqual(POSTS_A, POSTS_B)
+        self.assertEqual(collect.comparison_key(POSTS_A, "nextjs"), collect.comparison_key(POSTS_B, "nextjs"))
+        page = self.out / "pages/site/changelog.html"
+        companion = self.out / "pages/site/changelog.posts.md"
+        self.assertEqual(self.collect_posts("/posts-a").returncode, 0)
+        page_inode = page.stat().st_ino
+        companion_inode = companion.stat().st_ino
+        companion_bytes = companion.read_bytes()
+        result = self.collect_posts("/posts-b")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(page.read_bytes(), POSTS_A)
+        self.assertEqual(page.stat().st_ino, page_inode)
+        self.assertEqual(companion.read_bytes(), companion_bytes)
+        self.assertEqual(companion.stat().st_ino, companion_inode)
+
+    def test_companion_updates_only_the_changed_entry(self):
+        page = self.out / "pages/site/changelog.html"
+        companion = self.out / "pages/site/changelog.posts.md"
+        self.assertEqual(self.collect_posts("/posts-a").returncode, 0)
+        before = companion.read_text(encoding="utf-8").splitlines()
+        result = self.collect_posts("/posts-c")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(page.read_bytes(), POSTS_C)
+        after = companion.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(before), len(after))
+        changed = [(old, new) for old, new in zip(before, after) if old != new]
+        self.assertEqual(changed, [("## 2026-11-30 - Alpha", "## 2026-11-30 - Alpha renamed")])
+
+    def test_missing_posts_array_keeps_old_companion_and_exits_1(self):
+        page = self.out / "pages/site/changelog.html"
+        companion = self.out / "pages/site/changelog.posts.md"
+        self.assertEqual(self.collect_posts("/posts-a").returncode, 0)
+        companion_bytes = companion.read_bytes()
+        result = self.collect_posts("/posts-none")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("FAILED companion", result.stderr)
+        self.assertIn("pages/site/changelog.posts.md", result.stderr)
+        self.assertEqual(page.read_bytes(), POSTS_NONE)
+        self.assertEqual(companion.read_bytes(), companion_bytes)
+
+    def test_four_field_line_is_an_error_and_others_still_collected(self):
+        base = "http://127.0.0.1:%d" % self.port
+        result = self.run_sources(
+            "path\turl\tcompare\tcompanion\tmarker\n"
+            "pages/a/four.html\t%s/good\texact\tMARKER-OK\n"
+            "pages/b/good.html\t%s/good\texact\t-\tMARKER-OK\n" % (base, base)
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("line 2", result.stderr)
+        self.assertFalse((self.out / "pages/a/four.html").exists())
+        self.assertEqual((self.out / "pages/b/good.html").read_bytes(), GOOD_BODY)
+
+    def test_companion_html_value_is_an_error_and_others_still_collected(self):
+        base = "http://127.0.0.1:%d" % self.port
+        result = self.run_sources(
+            "path\turl\tcompare\tcompanion\tmarker\n"
+            "pages/a/odd.html\t%s/good\texact\thtml\tMARKER-OK\n"
+            "pages/b/good.html\t%s/good\texact\t-\tMARKER-OK\n" % (base, base)
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("line 2", result.stderr)
+        self.assertIn("html", result.stderr)
+        self.assertFalse((self.out / "pages/a/odd.html").exists())
+        self.assertEqual((self.out / "pages/b/good.html").read_bytes(), GOOD_BODY)
 
 
 class ComparisonKeyTests(unittest.TestCase):
