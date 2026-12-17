@@ -10,6 +10,8 @@ stage: Beta
 products: Claude, Claude Platform
 features: Plugins
 accountTypes: Individual, Team
+media: image https://assets.claude.com/d6ee657024f0ded5463ffd405fa1c170b96be584.png
+media alt: Grid of 24 partner app logos, including Airtable, Vercel, and Zapier, on a gray background
 
 Now in beta: sign up for or sign in to supported plugins with your Claude account, so you have one less login to manage.
 
@@ -1563,7 +1565,7 @@ media alt: Spend by project grouped by cost_code, each cost code with its share 
 
 Tag projects with your charge codes or client-matter numbers and see most project spend grouped by tag. In beta.
 
-## 2026-11-05 - Admins can block outside Claude accounts in Claude Desktop
+## 2026-11-05 - Set Claude Desktop controls from Organization settings
 
 id: changelog-desktop-admin-controls
 slug: desktop-admin-controls
@@ -1573,10 +1575,8 @@ features: Admin controls, Security and compliance
 surfaces: Desktop
 departments: IT and admins, Security
 accountTypes: Enterprise
-media: image https://assets.claude.com/05c0325fdbf84149c132f656ef6b2d9ebf553171.png
-media alt: Organization settings Security row: Limit Claude Desktop to allowed organizations, switched on
 
-Set the most-used Desktop settings with no device management push, and block personal accounts on managed computers. In beta.
+Set the most-used Desktop settings with no device management push. In beta.
 
 ## 2026-11-05 - Set up your own IP allowlist in the Claude Console
 
