@@ -113,6 +113,18 @@ media alt: Diagram of three projects tagged with cost codes adding up in a spend
 
 Project tags is now generally available for eligible Claude Enterprise organizations, so you can tag projects, chats, and sessions with codes your organization already uses and see most of their spend by tag.
 
+## 2026-12-18 - Skills from MCP servers are now generally available
+
+id: changelog-skills-from-mcp-servers-are-generally-available
+slug: skills-from-mcp-servers-are-generally-available
+stage: Generally available
+products: Claude, Claude Code
+features: Plugins
+departments: Engineering
+accountTypes: Enterprise, Individual, Team
+
+Skills that MCP servers deliver alongside their tools are now generally available, on by default for Pro, Max, and Ultra plans.
+
 ## 2026-12-17 - Claude Sheets is now generally available
 
 id: changelog-claude-sheets-is-generally-available
