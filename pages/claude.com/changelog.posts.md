@@ -37,7 +37,7 @@ accountTypes: API
 
 Claude Opus 5.6 and Claude Sonnet 5.6 now give more realistic estimates of how long their own work will take.
 
-## 2026-12-21 - Claude Opus 5.6 requires data retention by default
+## 2026-12-21 - Claude Opus 5.6 and data retention
 
 id: changelog-claude-opus-5-6-data-retention
 slug: claude-opus-5-6-data-retention
@@ -45,10 +45,8 @@ products: Claude Platform
 models: Claude Opus
 departments: Engineering
 accountTypes: API
-media: image https://assets.claude.com/26405c035709d52fa89dc05b741a4bf2a229fac9.png
-media alt: Messages API call to claude-opus-5-6, with a comment that it requires data retention by default
 
-If you have zero data retention (ZDR), check whether you're eligible to keep it before switching.
+How data retention works with Opus 5.6 for businesses. Consumer plans don't change.
 
 ## 2026-12-21 - Thinking is always on in Claude Sonnet 5.6
 
